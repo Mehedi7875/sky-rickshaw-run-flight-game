@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sky Rickshaw Run — Flight Game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(#0b1026,#172554);color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:12px}
+.wrap{width:min(960px,100%)}h1{margin:0 0 4px;font-size:clamp(24px,4vw,40px)}p{margin:0 0 10px;opacity:.85}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.pill{background:#ffffff1c;border:1px solid #ffffff33;border-radius:999px;padding:7px 12px;font-weight:700}
+canvas{width:100%;aspect-ratio:16/9;display:block;border-radius:18px;background:linear-gradient(#7dd3fc,#e0f2fe 55%,#fef3c7);box-shadow:0 18px 50px #0008;touch-action:none}
+button{border:0;border-radius:999px;padding:11px 18px;font-weight:800;cursor:pointer;background:#facc15;color:#111827}button.secondary{background:#fff}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.hint{font-size:14px}
+</style></head><body><div class="wrap">
+<h1>✈️ Sky Rickshaw Run</h1><p>Fly over Dhaka at sunset. Collect coins and stars, dodge storm clouds and birds. How far can you go?</p>
+<div class="bar"><span class="pill">Score <span id="score">0</span></span><span class="pill">Coins <span id="coins">0</span></span><span class="pill">Lives <span id="lives">3</span></span><span class="pill">Level <span id="level">1</span></span><span class="pill">Best <span id="best">0</span></span></div>
+<canvas id="game" width="960" height="540" aria-label="Flight game"></canvas>
+<div class="controls"><button id="start">▶ Start / Restart</button><button class="secondary" id="pause">⏸ Pause</button><span class="hint">Keys: ↑ ↓ ← → or W A S D · Space = boost · Touch / mouse: drag to fly</span></div>
+</div><script>
+const c=document.getElementById('game'),x=c.getContext('2d'),W=c.width,H=c.height;
+const $=id=>document.getElementById(id);
+let running=false,paused=false,frame=0,score=0,coins=0,lives=3,level=1,combo=0,shield=0,best=+localStorage.getItem('skyBest')||0;
+let plane,items=[],clouds=[],keys={},pointer=null,invuln=0;
+$('best').textContent=best;
+function reset(){frame=0;score=0;coins=0;lives=3;level=1;combo=0;shield=0;items=[];clouds=[];invuln=0;plane={x:130,y:H/2,vx:0,vy:0,r:24};for(let i=0;i<14;i++)clouds.push({x:Math.random()*W,y:Math.random()*(H-140),s:.5+Math.random(),w:70+Math.random()*110});sync()}
+function sync(){$('score').textContent=Math.floor(score);$('coins').textContent=coins;$('lives').textContent=lives;$('level').textContent=level;$('best').textContent=best}
+function spawn(){const r=Math.random();const type=r<.42?'coin':r<.58?'star':r<.82?'storm':'bird';items.push({type,x:W+50,y:55+Math.random()*(H-150),r:type==='storm'?34:20,v:3.2+level*.45+Math.random()*1.6,ph:Math.random()*6.28})}
+function drawPlane(){x.save();x.translate(plane.x,plane.y);x.rotate(Math.max(-.35,Math.min(.35,plane.vy*.025)));if(invuln&&frame%8<4)x.globalAlpha=.35;
+ // winged rickshaw-plane
+ x.fillStyle='#dc2626';x.beginPath();x.ellipse(0,4,42,17,0,0,6.29);x.fill();
+ x.fillStyle='#facc15';x.beginPath();x.moveTo(-8,0);x.lineTo(-48,-34);x.lineTo(-18,-38);x.lineTo(16,-6);x.closePath();x.fill();
+ x.fillStyle='#16a34a';x.beginPath();x.moveTo(-34,2);x.lineTo(-62,-24);x.lineTo(-48,8);x.lineTo(-62,28);x.closePath();x.fill();
+ x.fillStyle='#bae6fd';x.beginPath();x.ellipse(14,-8,17,11,-.2,0,6.29);x.fill();
+ x.strokeStyle='#111827';x.lineWidth=4;x.beginPath();x.moveTo(46,-22);x.lineTo(46,24);x.stroke();
+ x.fillStyle='#111827';x.beginPath();x.arc(-18,22,9,0,6.29);x.arc(24,22,9,0,6.29);x.fill();
+ x.restore()}
+function draw(){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#38bdf8');g.addColorStop(.62,'#bae6fd');g.addColorStop(1,'#fde68a');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='#fef08a';x.beginPath();x.arc(845,82,42,0,6.29);x.fill();
+ // skyline
+ x.fillStyle='#334155aa';for(let i=0;i<16;i++){const bw=72,bh=55+((i*47)%95),bx=((i*bw-(frame*.7)%bw)+W)%(W+bw)-bw;x.fillRect(bx,H-72-bh,bw-8,bh)}
+ x.fillStyle='#166534';x.fillRect(0,H-72,W,72);x.fillStyle='#14532d';for(let i=0;i<24;i++){const tx=((i*57-(frame*2.2)%57)+W)%(W+57)-57;x.beginPath();x.arc(tx,H-66,20,0,6.29);x.fill()}
+ clouds.forEach(cl=>{x.fillStyle='#ffffffd9';x.beginPath();x.ellipse(cl.x,cl.y,cl.w*.55,24,0,0,6.29);x.ellipse(cl.x-30,cl.y+8,cl.w*.38,18,0,0,6.29);x.ellipse(cl.x+34,cl.y+8,cl.w*.4,19,0,0,6.29);x.fill()});
+ items.forEach(it=>{x.save();x.translate(it.x,it.y+Math.sin(frame*.06+it.ph)*5);
+  if(it.type==='coin'){x.fillStyle='#f59e0b';x.beginPath();x.arc(0,0,17,0,6.29);x.fill();x.fillStyle='#fde68a';x.beginPath();x.arc(0,0,11,0,6.29);x.fill();x.fillStyle='#92400e';x.font='bold 15px system-ui';x.textAlign='center';x.fillText('$',0,5)}
+  else if(it.type==='star'){x.fillStyle='#facc15';x.font='34px system-ui';x.textAlign='center';x.fillText('★',0,12)}
+  else if(it.type==='storm'){x.fillStyle='#475569';x.beginPath();x.ellipse(0,0,42,25,0,0,6.29);x.ellipse(-26,8,28,18,0,0,6.29);x.ellipse(28,8,30,19,0,0,6.29);x.fill();x.fillStyle='#facc15';x.font='28px system-ui';x.textAlign='center';x.fillText('⚡',0,30)}
+  else{x.font='34px system-ui';x.textAlign='center';x.fillText('🦅',0,12)}
+  x.restore()});
+ drawPlane(); if(shield>0){x.strokeStyle='#22d3ee';x.lineWidth=4;x.beginPath();x.arc(plane.x,plane.y,58+Math.sin(frame*.15)*4,0,6.29);x.stroke()} if(combo>2){x.fillStyle='#7c2d12';x.font='800 26px system-ui';x.textAlign='left';x.fillText('COMBO x'+combo,24,42)}
+ if(!running){x.fillStyle='#0f172acc';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.textAlign='center';x.font='800 46px system-ui';x.fillText(frame?'Game Over':'Sky Rickshaw Run',W/2,H/2-28);x.font='600 22px system-ui';x.fillText(frame?('Score '+Math.floor(score)+' · Coins '+coins+' · Press Start to fly again'):'Press Start, then steer with keys or drag',W/2,H/2+18)}
+ if(paused&&running){x.fillStyle='#0f172a99';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.textAlign='center';x.font='800 42px system-ui';x.fillText('Paused',W/2,H/2)}
+}
+function step(){if(running&&!paused){frame++;score+=.18+level*.02;level=1+Math.floor(frame/1500);
+ const ax=(keys.ArrowRight||keys.d?0.55:0)-(keys.ArrowLeft||keys.a?0.55:0),ay=(keys.ArrowDown||keys.s?0.65:0)-(keys.ArrowUp||keys.w?0.65:0);
+ plane.vx=(plane.vx+ax)*.9;plane.vy=(plane.vy+ay+(keys[' ']?-0.25:0.08))*.9;
+ if(pointer){plane.vx+=(pointer.x-plane.x)*.012;plane.vy+=(pointer.y-plane.y)*.012}
+ plane.x=Math.max(48,Math.min(W-60,plane.x+plane.vx));plane.y=Math.max(42,Math.min(H-105,plane.y+plane.vy));
+ if(frame%Math.max(34,72-level*5)===0)spawn();
+ clouds.forEach(cl=>{cl.x-=cl.s+level*.12;if(cl.x<-140){cl.x=W+140;cl.y=Math.random()*(H-160)}});
+ items=items.filter(it=>{it.x-=it.v;const d=Math.hypot(it.x-plane.x,it.y-plane.y);
+   if(d<it.r+plane.r){if(it.type==='coin'){coins++;combo++;score+=25+combo*2}else if(it.type==='star'){score+=60;shield=600;if(coins&&coins%10===0&&lives<5)lives++}else if(shield>0){shield=0;invuln=110;combo=0}else if(!invuln){lives--;combo=0;invuln=110;if(lives<=0){running=false;best=Math.max(best,Math.floor(score));localStorage.setItem('skyBest',best)}}return false}
+   return it.x>-70});
+ if(invuln)invuln--;if(shield>0)shield--;sync()}
+ draw();requestAnimationFrame(step)}
+addEventListener('keydown',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.length===1?e.key.toLowerCase():e.key]=false);
+function pos(e){const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+c.addEventListener('pointerdown',e=>{pointer=pos(e);c.setPointerCapture(e.pointerId)});c.addEventListener('pointermove',e=>{if(pointer)pointer=pos(e)});c.addEventListener('pointerup',()=>pointer=null);c.addEventListener('pointercancel',()=>pointer=null);
+$('start').onclick=()=>{reset();running=true;paused=false;$('pause').textContent='⏸ Pause'};
+$('pause').onclick=()=>{if(!running)return;paused=!paused;$('pause').textContent=paused?'▶ Resume':'⏸ Pause'};
+reset();if(new URLSearchParams(location.search).has('shot')){running=true;for(let i=0;i<26;i++)spawn();items.forEach((it,i)=>{it.x=180+i*34;it.y=90+(i*67)%340})}step();
+</script></body></html>
